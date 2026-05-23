@@ -1,0 +1,63 @@
+﻿<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>категорії</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f8f9fa;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="/">міні блог</a>
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link" href="/">пости</a>
+                <a class="nav-link active" href="/categories.html">категорії</a>
+                <a class="nav-link" href="/about.html">про блог</a>
+                <a class="nav-link" href="/admin.html">адмін</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <h2 class="mb-4">всі категорії</h2>
+        <div id="categories-list" class="row g-3"></div>
+    </div>
+
+    <script>
+        const api = '';
+
+        async function loadCategories() {
+            const res = await fetch(`${api}/api/categories`);
+            const categories = await res.json();
+            const list = document.getElementById('categories-list');
+
+            if (categories.length === 0) {
+                list.innerHTML = '<p class="text-muted">категорій немає</p>';
+                return;
+            }
+
+            list.innerHTML = categories.map(c => `
+                    <div class="col-md-4">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5 class="card-title">${c.name}</h5>
+                                ${c.description ? `<p class="card-text text-muted">${c.description}</p>` : ''}
+                            </div>
+                            <div class="card-footer">
+                                <a href="/?category=${c.slug}" class="btn btn-sm btn-dark">переглянути пости</a>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+        }
+
+        loadCategories();
+    </script>
+</body>
+</html>

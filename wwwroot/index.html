@@ -1,0 +1,204 @@
+﻿<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>міні блог</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f8f9fa;
+        }
+
+        .post-card img {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+        }
+
+        .navbar-brand {
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="/">міні блог</a>
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link active" href="/">пости</a>
+                <a class="nav-link" href="/categories.html">категорії</a>
+                <a class="nav-link" href="/about.html">про блог</a>
+                <a class="nav-link" href="/admin.html">адмін</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="row mb-4 g-2">
+            <div class="col-md-5">
+                <div class="input-group">
+                    <input type="text" id="search-input" class="form-control" placeholder="пошук постів..." />
+                    <button class="btn btn-dark" onclick="searchPosts()">знайти</button>
+                    <button class="btn btn-outline-secondary" onclick="clearSearch()">скинути</button>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <select id="category-filter" class="form-select" onchange="filterByCategory()">
+                    <option value="">всі категорії</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="message" class="mb-3"></div>
+        <div id="posts-grid" class="row g-4"></div>
+    </div>
+
+    <script>
+        const api = '';
+
+        async function loadCategories() {
+            const res = await fetch(`${api}/api/categories`);
+            const categories = await res.json();
+            const select = document.getElementById('category-filter');
+            categories.forEach(c => {
+                const option = document.createElement('option');
+                option.value = c.slug;
+                option.textContent = c.name;
+                select.appendChild(option);
+            });
+        }
+
+        async function loadPosts() {
+            const res = await fetch(`${api}/api/posts`);
+            const posts = await res.json();
+            renderPosts(posts);
+        }
+
+        async function searchPosts() {
+            const query = document.getElementById('search-input').value;
+            if (!query.trim()) { loadPosts(); return; }
+
+            // зберігаємо пошук в куці на сервері
+            await fetch(`${api}/api/preferences/search`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query })
+            });
+
+            window.history.pushState({}, '', `/?search=${encodeURIComponent(query)}`);
+            const res = await fetch(`${api}/api/posts/q?search=${encodeURIComponent(query)}`);
+            const posts = await res.json();
+            renderPosts(posts);
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('category-filter').value = '';
+            window.history.pushState({}, '', '/');
+
+            // очищаємо куки
+            fetch(`${api}/api/preferences/search`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query: '' })
+            });
+            fetch(`${api}/api/preferences/category`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ slug: '' })
+            });
+
+            loadPosts();
+        }
+
+        async function filterByCategory() {
+            const slug = document.getElementById('category-filter').value;
+
+            // зберігаємо категорію в куці на сервері
+            await fetch(`${api}/api/preferences/category`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ slug: slug })
+            });
+
+            if (!slug) { loadPosts(); return; }
+            const res = await fetch(`${api}/api/posts/category/${slug}`);
+            const posts = await res.json();
+            renderPosts(posts);
+        }
+
+        function renderPosts(posts) {
+            const grid = document.getElementById('posts-grid');
+            if (posts.length === 0) {
+                grid.innerHTML = '<p class="text-muted">постів не знайдено</p>';
+                return;
+            }
+            grid.innerHTML = posts.map(p => `
+                    <div class="col-md-4">
+                        <div class="card h-100 post-card">
+                            <img src="${p.imageUrl}" alt="${p.title}"
+                                onerror="this.src='https://via.placeholder.com/400x200'" />
+                            <div class="card-body">
+                                <h5 class="card-title">${p.title}</h5>
+                                <p class="card-text text-muted small">${p.content.substring(0, 100)}...</p>
+                                <div class="mb-2">
+                                    ${p.postCategories.map(pc => `
+                                        <span class="badge bg-secondary me-1">${pc.category.name}</span>
+                                    `).join('')}
+                                </div>
+                                <small class="text-muted">${new Date(p.createdAt).toLocaleDateString('uk')}</small>
+                            </div>
+                            <div class="card-footer">
+                                <a href="/post.html?slug=${p.slug}" class="btn btn-sm btn-dark">читати</a>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+        }
+
+        document.getElementById('search-input').addEventListener('keydown', e => {
+            if (e.key === 'Enter') searchPosts();
+        });
+
+        // при завантаженні читаємо куки з сервера
+        async function init() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const categoryFromUrl = urlParams.get('category');
+
+            await loadCategories();
+
+            // читаємо збережені налаштування з куків
+            const prefRes = await fetch(`${api}/api/preferences`);
+            const prefs = await prefRes.json();
+
+            if (categoryFromUrl) {
+                // пріоритет URL параметру
+                document.getElementById('category-filter').value = categoryFromUrl;
+                await fetch(`${api}/api/preferences/category`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ slug: categoryFromUrl })
+                });
+                filterByCategory();
+            } else if (prefs.lastCategory) {
+                // відновлюємо категорію з куки
+                document.getElementById('category-filter').value = prefs.lastCategory;
+                const res = await fetch(`${api}/api/posts/category/${prefs.lastCategory}`);
+                const posts = await res.json();
+                renderPosts(posts);
+            } else if (prefs.lastSearch) {
+                // відновлюємо пошук з куки
+                document.getElementById('search-input').value = prefs.lastSearch;
+                const res = await fetch(`${api}/api/posts/q?search=${encodeURIComponent(prefs.lastSearch)}`);
+                const posts = await res.json();
+                renderPosts(posts);
+            } else {
+                loadPosts();
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
